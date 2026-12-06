@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Podpisy – připojení složky</title>
+  <link rel="stylesheet" href="styles.css?v=1.0">
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <div class="dlg">
+    <h1>Připojení složky</h1>
+    <p>Vyber složku s podpisy na disku L.</p>
+    <div id="zprava" class="zprava" hidden></div>
+    <div class="rada">
+      <button id="b-pouzit" class="hlavni" style="width:auto" hidden>Načíst/aktualizovat ze zapamatované složky</button>
+      <button id="b-vybrat">Vybrat složku…</button>
+      <button id="b-zavrit">Zavřít</button>
+    </div>
+    <div id="info" class="mensi"></div>
+  </div>
+  <script src="common.js?v=1.0"></script>
+  <script src="dialog.js?v=1.0"></script>
+</body>
+</html>
