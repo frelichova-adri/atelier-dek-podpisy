@@ -96,6 +96,8 @@
       kb.hidden = false;
       kb.innerHTML = `Nesrovnalosti v údajích nebo požadavek na změnu podpisu: ${jm ? PD.esc(jm) + ', ' : ''}${email ? `<a href="mailto:${PD.esc(email)}">${PD.esc(email)}</a>` : ''}`;
     } else kb.hidden = true;
+    const cesta = k[PD.norm('Cesta')], cb = $('cesta');
+    if (cesta) { cb.hidden = false; cb.textContent = 'Cesta do složky: ' + cesta; LS.set('pd_cesta', cesta); } else cb.hidden = true;
     $('aktualizace').hidden = true;
     if (vybrany) vybrany = technik(vybrany.klic) || null;
     vykresliOblibene(); vykresliSeznam();

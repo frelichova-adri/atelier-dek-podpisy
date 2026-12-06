@@ -1,4 +1,4 @@
-/* dialog.js – výběr / načtení složky (File System Access API). v1.0
+/* dialog.js – výběr / načtení složky (File System Access API). v1.1
    Načtená data se do panelu posílají ZPRÁVAMI (messageParent po částech), protože v Wordu na webu panel (iframe)
    a dialog (samostatné okno) nemusí sdílet úložiště prohlížeče. Složka se čte jen zde, nic se neposílá na web. */
 (() => {
@@ -6,11 +6,13 @@
   const zprava = (t, typ) => { const z = $('zprava'); z.hidden = !t; z.textContent = t || ''; z.className = 'zprava ' + (typ || ''); };
   const rodic = m => { try { Office.context.ui.messageParent(typeof m === 'string' ? m : JSON.stringify(m)); } catch (e) { console.log('messageParent:', m); } };
   let handle = null;
+  const ukazCestu = c => { if (!c) return; const e = $('cesta'); e.hidden = false; e.textContent = 'Cesta do složky: ' + c; try { localStorage.setItem('pd_cesta', c); } catch (x) { } };
 
   async function nacti(h) {
     zprava('Čtu složku…');
     const ds = await PD.nactiDataset(PD.slozkaReader(h), null, 'podpisy_technici.xlsx', (i, n) => zprava(`Načítám podpisy ${i}/${n}…`));
     try { await PD.kvSet('handle', h); await PD.kvSet('dataset', ds); } catch (e) { /* úložiště dialogu je jen bonus */ }
+    ukazCestu((ds.nastaveni || {})[PD.norm('Cesta')]);
     const txt = JSON.stringify(ds), CHUNK = 20000, n = Math.ceil(txt.length / CHUNK);
     zprava(`Předávám data panelu (${Math.round(txt.length / 1024)} kB)…`);
     for (let i = 0; i < n; i++) rodic({ t: 'dil', i, n, d: txt.slice(i * CHUNK, (i + 1) * CHUNK) });
@@ -30,6 +32,8 @@
   }
   async function init() {
     PD.pouzijTema();
+    try { ukazCestu(localStorage.getItem('pd_cesta')); } catch (e) { }
+    try { const c = await PD.kvGet('dataset'); if (c && c.nastaveni) ukazCestu(c.nastaveni[PD.norm('Cesta')]); } catch (e) { }
     $('b-zavrit').onclick = () => rodic({ t: 'zavreno' });
     if (!window.showDirectoryPicker) { zprava('Toto okno nepodporuje výběr složky (File System Access API).', 'chyba'); $('b-vybrat').disabled = true; return; }
     $('b-vybrat').onclick = vyber;

@@ -1,7 +1,7 @@
 /* common.js – sdílené funkce pro panel (taskpane.js) i dialog (dialog.js)
    Panel Podpisy v1.0 – data z Excelu (.xlsx) a skenů podpisů ve složce na síti (čtení jen po výběru složky uživatelem). */
 const PD = (() => {
-  const VERZE = '1.0';
+  const VERZE = '1.1';
 
   /* ---------- pomocné ---------- */
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
