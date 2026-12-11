@@ -1,12 +1,16 @@
 /* common.js – sdílené funkce pro panel (taskpane.js) i dialog (dialog.js)
    Panel Podpisy v1.0 – data z Excelu (.xlsx) a skenů podpisů ve složce na síti (čtení jen po výběru složky uživatelem). */
 const PD = (() => {
-  const VERZE = '1.1';
+  const VERZE = '1.2';
 
   /* ---------- pomocné ---------- */
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pad = n => String(n).padStart(2, '0');
   const dnes = () => { const d = new Date(); return `${pad(d.getDate())}. ${pad(d.getMonth() + 1)}. ${d.getFullYear()}`; };
+  /* Formát data podle přepínače \@ "…" v poli TIME/DATE (dd, d, MM, M, yyyy, yy); nic jiného se nepodporuje. */
+  const formatDatum = (fmt, d = new Date()) => String(fmt || 'dd. MM. yyyy').replace(/yyyy|yy|MM|M|dd|d/g, m =>
+    ({ yyyy: d.getFullYear(), yy: pad(d.getFullYear() % 100), MM: pad(d.getMonth() + 1), M: d.getMonth() + 1, dd: pad(d.getDate()), d: d.getDate() }[m]));
+  const formatPoleData = instr => { const m = /\\@\s*"([^"]+)"/.exec(instr || ''); return m ? m[1] : null; };
   const bezDiakritiky = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
   const norm = s => bezDiakritiky(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const kliceZJmena = s => {            // klíč = příjmení (poslední slovo) bez titulů, velkými, bez diakritiky
@@ -232,10 +236,17 @@ const PD = (() => {
       await nactiObr(t.podpis); await nactiObr(t.logo);
       if (t.podpis && !images[t.podpis]) varovani.push(`${t.klic}: sken podpisu se nepodařilo načíst.`);
     }
-    let vzorB64 = null;
+    let vzorB64 = null, formatDatumu = null;
     if (vzorNazev) { try { vzorB64 = await blobToDataURL(await reader.soubor(vzorNazev)); vzorB64 = vzorB64.split(',')[1]; } catch (e) { varovani.push(`Vzor podpisu „${vzorNazev}“ se nepodařilo načíst, použije se vestavěný.`); } }
+    if (vzorB64) {   // formát data z pole TIME/DATE ve vzoru (pro náhled)
+      try {
+        const zv = zipPolozky(dataUrlU8('data:;base64,' + vzorB64).buffer), dx = new TextDecoder().decode(await zv['word/document.xml']());
+        const m = /<w:instrText[^>]*>([^<]*\b(?:TIME|DATE)\b[^<]*)<\/w:instrText>/i.exec(dx) || /<w:fldSimple[^>]*w:instr="([^"]*\b(?:TIME|DATE)\b[^"]*)"/i.exec(dx);
+        if (m) formatDatumu = formatPoleData(m[1].replace(/&quot;/g, '"'));
+      } catch (e) { /* náhled použije výchozí formát */ }
+    }
     const sig = reader.typ === 'slozka' ? await podpisSlozky(reader, xlsx, vzorNazev) : '';
-    return { zdroj: reader.typ, soubor: xlsx, vzorNazev, vzorB64, ts: new Date().toISOString(), sig, nastaveni, technici, images, varovani };
+    return { zdroj: reader.typ, soubor: xlsx, vzorNazev, vzorB64, ts: new Date().toISOString(), formatDatumu, sig, nastaveni, technici, images, varovani };
   }
 
   /* ---------- sestavení podpisu (OOXML) ---------- */
@@ -368,6 +379,25 @@ const PD = (() => {
       const dp = d.getElementsByTagNameNS(NSWP, 'docPr')[0]; if (dp) dp.setAttribute('id', 1000 + Math.floor(Math.random() * 900000));
       rels.push([rid, `media/pd${i + 1}.${ext}`]); parts.push([`/word/media/pd${i + 1}.${ext}`, u]);
     }
+    // 2b) pole data (TIME/DATE): povel pole zůstává, mění se jen uložený zobrazený text na dnešní datum
+    //     (Word při vkládání přes doplněk pole neaktualizuje; bez toho by zůstalo datum z uložení vzoru)
+    { let stav = 0, instr = '', fmt = null, prvni = true;
+      for (const r of [...doc.getElementsByTagNameNS(W, 'r')]) {
+        const fc = r.getElementsByTagNameNS(W, 'fldChar')[0], ins = r.getElementsByTagNameNS(W, 'instrText')[0];
+        if (fc) {
+          const typ = fc.getAttributeNS(W, 'fldCharType');
+          if (typ === 'begin') { stav = 1; instr = ''; fmt = null; }
+          else if (typ === 'separate' && stav === 1) { stav = /^\s*(TIME|DATE)\b/i.test(instr) ? 2 : 0; fmt = formatPoleData(instr); prvni = true; }
+          else if (typ === 'end') stav = 0;
+          continue;
+        }
+        if (stav === 1 && ins) instr += ins.textContent;
+        else if (stav === 2) for (const te of [...r.getElementsByTagNameNS(W, 't')]) {
+          if (prvni) { te.textContent = formatDatum(fmt); te.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); prvni = false; }
+          else te.textContent = '';
+        }
+      } }
+
     // 3) čistota: bez rsid / paraId (aby se při vkládání neduplikovaly)
     for (const el of [...doc.getElementsByTagName('*')]) for (const at of [...el.attributes]) if (/rsid|paraId|textId/i.test(at.name)) el.removeAttribute(at.name);
 
@@ -394,7 +424,7 @@ const PD = (() => {
   function nahledHtml(ds, t) {
     const img = (u, alt, cls) => u ? `<img class="${cls}" src="${u}" alt="${esc(alt)}">` : `<span class="chybi">[chybí: ${esc(alt)}]</span>`;
     return `<table class="nahled"><tr><td class="d">${img(obr(ds, t.logo), 'logo', 'logo')}</td><td class="d">${img(obr(ds, t.podpis), 'podpis', 'podpis')}</td></tr>` +
-      `<tr><td>${esc(t.predlozka || 'V')} ${esc(t.mesto || '')} dne ${dnes()}</td>` +
+      `<tr><td>${esc(t.predlozka || 'V')} ${esc(t.mesto || '')} dne ${formatDatum(ds.formatDatumu)}</td>` +
       `<td><b>${esc(t.firma || '')}</b><br>${esc(t.jmeno)}<br>${esc(t.email)}<br>${esc(t.telefon)}</td></tr></table>`;
   }
 

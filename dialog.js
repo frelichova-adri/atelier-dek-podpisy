@@ -1,4 +1,4 @@
-/* dialog.js – výběr / načtení složky (File System Access API). v1.1
+/* dialog.js – výběr / načtení složky (File System Access API). v1.2
    Načtená data se do panelu posílají ZPRÁVAMI (messageParent po částech), protože v Wordu na webu panel (iframe)
    a dialog (samostatné okno) nemusí sdílet úložiště prohlížeče. Složka se čte jen zde, nic se neposílá na web. */
 (() => {
